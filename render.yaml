@@ -1,0 +1,16 @@
+services:
+  - type: web
+    name: devops-engineer-from-scratch-project-313
+    runtime: python
+    plan: free
+    branch: main
+    buildCommand: uv sync --frozen
+    startCommand: make run
+    healthCheckPath: /ping
+    envVars:
+      - key: PYTHON_VERSION
+        value: "3.12.14"
+      - key: DATABASE_URL
+        sync: false
+      - key: SENTRY_DSN
+        sync: false
