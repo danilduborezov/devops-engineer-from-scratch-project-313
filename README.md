@@ -12,6 +12,7 @@
 
 - Python 3.12
 - FastAPI и Uvicorn
+- PostgreSQL и SQLModel
 - Sentry SDK
 
 ## Установка
@@ -25,10 +26,10 @@ cd devops-engineer-from-scratch-project-313
 
 ## Использование
 
-Запустите приложение из корня проекта. При первом запуске `uv` создаст виртуальное окружение и установит зависимости.
+Создайте локальную базу PostgreSQL и задайте `DATABASE_URL` в окружении или в файле `.env` в корне проекта. Подставьте параметры своей базы. При запуске приложение автоматически создаст таблицу ссылок.
 
 ```bash
-make run
+DATABASE_URL='postgres://postgres:password@localhost:5432/appdb' make run
 ```
 
 Приложение слушает порт из переменной `PORT`. По умолчанию используется `8080`. В другом терминале отправьте запрос к `/ping`.
@@ -39,13 +40,30 @@ curl http://localhost:8080/ping
 
 Ответ — `pong`.
 
+## API коротких ссылок
+
+После запуска документация доступна по адресу `http://localhost:8080/docs`.
+
+| Метод и путь | Успешный ответ |
+| --- | --- |
+| `GET /api/links` | `200` со списком ссылок |
+| `POST /api/links` | `201` с созданной ссылкой |
+| `GET /api/links/{id}` | `200` со ссылкой |
+| `PUT /api/links/{id}` | `200` с обновлённой ссылкой |
+| `DELETE /api/links/{id}` | `204` без тела |
+| `GET /r/{short_name}` | `302` с исходным URL в заголовке `Location` |
+
+Для POST и PUT передайте `original_url` и `short_name`. Имя должно быть уникальным и может содержать латинские буквы, цифры, дефисы и подчёркивания. При совпадении имени API возвращает `409`, при отсутствии записи — `404`, при ошибке валидации — `422`. В ответах с ошибками подробности находятся в поле `detail`.
+
+Базовый адрес для `short_url` можно указать в `APP_BASE_URL`. Render по умолчанию предоставляет `RENDER_EXTERNAL_URL`, а при локальном запуске используется адрес запроса.
+
 ## Деплой на Render
 
 [Приложение на Render — GET /ping](https://devops-engineer-from-scratch-project-313-yamw.onrender.com/ping)
 
 Подключите репозиторий в Render через **New → Blueprint**. Файл [`render.yaml`](render.yaml) задаёт Web Service с runtime Python, тарифом Free и проверкой состояния через `/ping`. Команда сборки — `uv sync --frozen`, команда запуска — `make run`. Версию Python задаёт переменная `PYTHON_VERSION` в `render.yaml`, порт передаёт Render. [Документация Render](https://render.com/docs/infrastructure-as-code)
 
-При создании сервиса укажите в Render `DATABASE_URL` со строкой подключения к базе и `SENTRY_DSN` из проекта Sentry или Bugsink. После деплоя проверьте `/ping` по HTTPS.
+При синхронизации Blueprint создаёт PostgreSQL на тарифе Free и передаёт её внутренний адрес сервису через `DATABASE_URL`. Укажите в Render `SENTRY_DSN` из проекта Sentry или Bugsink. После деплоя проверьте `/ping` по HTTPS. [Документация Render Postgres](https://render.com/docs/postgresql-creating-connecting)
 
 ```bash
 APP_URL='https://devops-engineer-from-scratch-project-313-yamw.onrender.com'
@@ -76,7 +94,7 @@ Bugsink получил два события с `/sentry-debug` на Render и �
 - `make test` запускает тесты pytest.
 - `make lint` проверяет код с помощью Ruff по правилам из `pyproject.toml`.
 
-GitHub Actions выполняет обе команды при отправке изменений в `main` и в pull request.
+По умолчанию тесты используют временные базы SQLite. Для проверки на PostgreSQL укажите строку подключения к тестовой базе через `TEST_DATABASE_URL`. Тесты создают и удаляют собственные схемы. GitHub Actions запускает тесты на отдельном PostgreSQL и выполняет Ruff при отправке изменений в `main` и в pull request.
 
 ---
 

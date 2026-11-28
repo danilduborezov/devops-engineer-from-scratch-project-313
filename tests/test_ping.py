@@ -1,11 +1,8 @@
 from fastapi.testclient import TestClient
 
-from main import app
 
-
-def test_ping() -> None:
-    with TestClient(app) as client:
-        response = client.get("/ping")
+def test_ping(client: TestClient) -> None:
+    response = client.get("/ping")
 
     assert response.status_code == 200
     assert response.content == b"pong"

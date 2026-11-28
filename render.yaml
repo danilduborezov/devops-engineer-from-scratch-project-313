@@ -11,6 +11,13 @@ services:
       - key: PYTHON_VERSION
         value: "3.12.14"
       - key: DATABASE_URL
-        sync: false
+        fromDatabase:
+          name: devops-engineer-project-313-db
+          property: connectionString
       - key: SENTRY_DSN
         sync: false
+
+databases:
+  - name: devops-engineer-project-313-db
+    plan: free
+    ipAllowList: []
