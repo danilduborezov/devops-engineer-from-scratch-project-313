@@ -7,16 +7,20 @@ from datetime import datetime
 from sqlite3 import SQLITE_CONSTRAINT_UNIQUE
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, Request, Response
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
+from fastapi.exceptions import RequestValidationError
 from fastapi.responses import RedirectResponse
 from psycopg.errors import UniqueViolation
 from pydantic import (
+    AfterValidator,
     AnyHttpUrl,
     BaseModel,
     StringConstraints,
     TypeAdapter,
+    ValidationError,
     field_validator,
 )
+from pydantic import Field as PydanticField
 from sqlalchemy import (
     Column,
     DateTime,
@@ -25,9 +29,11 @@ from sqlalchemy import (
     delete,
     func,
     insert,
+    true,
     update,
 )
 from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import aliased
 from sqlmodel import Field, Session, SQLModel, select
 
 from database import get_session
@@ -168,18 +174,104 @@ def link_transaction(session: Session) -> Iterator[None]:
         raise
 
 
-@router.get("/api/links")
-def list_links(request: Request, session: DatabaseSession) -> list[LinkResponse]:
-    """List all stored short links in ascending ID order.
+def validate_link_range(bounds: tuple[int, int]) -> tuple[int, int]:
+    """Validate the ordering of an inclusive start and exclusive end.
+
+    Args:
+        bounds: Start and end offsets parsed from the range query parameter.
+
+    Returns:
+        The validated pair of offsets.
+
+    Raises:
+        ValueError: The end offset is smaller than the start offset.
+    """
+    start, end = bounds
+    if end < start:
+        raise ValueError("Range end must be greater than or equal to its start")
+    return bounds
+
+
+LinkOffset = Annotated[int, PydanticField(strict=True, ge=0, le=2**63 - 1)]
+link_range = TypeAdapter(
+    Annotated[tuple[LinkOffset, LinkOffset], AfterValidator(validate_link_range)]
+)
+
+
+def parse_link_range(
+    range_: Annotated[
+        str | None,
+        Query(alias="range", description="JSON offsets with an exclusive end."),
+    ] = None,
+) -> tuple[int, int] | None:
+    """Parse the optional range query parameter as two integer offsets.
+
+    Args:
+        range_: JSON text supplied in the range query parameter.
+
+    Returns:
+        The start and end offsets, or None if the parameter was omitted.
+
+    Raises:
+        RequestValidationError: The parameter is an invalid range.
+    """
+    if range_ is None:
+        return None
+    try:
+        return link_range.validate_json(range_)
+    except ValidationError as error:
+        details = error.errors(
+            include_context=False, include_input=False, include_url=False
+        )
+        for detail in details:
+            detail["loc"] = ("query", "range", *detail["loc"])
+        raise RequestValidationError(details) from error
+
+
+@router.get(
+    "/api/links",
+    responses={200: {"headers": {"Content-Range": {"schema": {"type": "string"}}}}},
+)
+def list_links(
+    request: Request,
+    response: Response,
+    session: DatabaseSession,
+    range_: Annotated[tuple[int, int] | None, Depends(parse_link_range)],
+) -> list[LinkResponse]:
+    """List short links in ascending ID order with a Content-Range header.
 
     Args:
         request: Incoming request used to build the short URLs.
+        response: Outgoing response to which the pagination header is added.
         session: Database session for the lookup.
+        range_: Optional zero-based offsets with an exclusive end.
 
     Returns:
-        A list of links, or an empty list when the database has no links.
+        The requested page of links or the full collection when no range is set.
     """
-    links = session.exec(select(Link).order_by(Link.id)).all()
+    query = select(Link).order_by(Link.id)
+    if range_ is None:
+        start = 0
+        links = session.exec(query).all()
+        total = len(links)
+    else:
+        start, end = range_
+        page = query.offset(start).limit(end - start).subquery()
+        page_link = aliased(Link, page)
+        count = select(func.count().label("total")).select_from(Link).subquery()
+        # Read the count and page in one database snapshot, even for empty pages.
+        statement = (
+            select(page_link, count.c.total)
+            .select_from(count)
+            .outerjoin(page, true())
+            .order_by(page_link.id)
+        )
+        rows = session.exec(statement).all()
+        total = rows[0].total
+        links = [link for link, _ in rows if link is not None]
+
+    bounds = f"{start}-{start + len(links)}" if links else "*"
+    response.headers["Content-Range"] = f"links {bounds}/{total}"
     return [link_response(link, request) for link in links]
 
 

@@ -19,6 +19,7 @@ def test_create_list_and_read_links(client: TestClient) -> None:
     response = client.get("/api/links")
     assert response.status_code == 200
     assert response.json() == []
+    assert response.headers["Content-Range"] == "links */0"
 
     first = create_link(client)
     second = create_link(client, ANOTHER_LINK)
@@ -29,10 +30,52 @@ def test_create_list_and_read_links(client: TestClient) -> None:
     response = client.get("/api/links")
     assert response.status_code == 200
     assert response.json() == [first, second]
+    assert response.headers["Content-Range"] == "links 0-2/2"
 
     response = client.get(f"/api/links/{first['id']}")
     assert response.status_code == 200
     assert response.json() == first
+
+
+def test_list_links_with_range(client: TestClient) -> None:
+    links = [
+        create_link(client, {**LINK, "short_name": f"seed-{index}"})
+        for index in range(12)
+    ]
+    removed = links.pop(2)
+    assert client.delete(f"/api/links/{removed['id']}").status_code == 204
+
+    cases = (
+        ("[0,10]", links[:10], "links 0-10/11"),
+        ("[5, 10]", links[5:10], "links 5-10/11"),
+        ("[10,20]", links[10:], "links 10-11/11"),
+        ("[11,20]", [], "links */11"),
+        ("[20,30]", [], "links */11"),
+        ("[5,5]", [], "links */11"),
+    )
+    for bounds, expected_links, content_range in cases:
+        response = client.get("/api/links", params={"range": bounds})
+        assert response.status_code == 200
+        assert response.json() == expected_links
+        assert response.headers["Content-Range"] == content_range
+
+
+def test_list_links_with_range_on_empty_collection(client: TestClient) -> None:
+    response = client.get("/api/links", params={"range": "[0,10]"})
+    assert response.status_code == 200
+    assert response.json() == []
+    assert response.headers["Content-Range"] == "links */0"
+
+
+@pytest.mark.parametrize(
+    "bounds",
+    ["", "0,10", "[0]", "[0,10,20]", "[-1,10]", "[10,5]", "[0,2.5]", "[false,10]"],
+)
+def test_invalid_link_range(client: TestClient, bounds: str) -> None:
+    response = client.get("/api/links", params={"range": bounds})
+    assert response.status_code == 422
+    (error,) = response.json()["detail"]
+    assert error["loc"][:2] == ["query", "range"]
 
 
 def test_update_changes_link_and_redirect(client: TestClient) -> None:
