@@ -1,3 +1,5 @@
+"""Define short-link models, CRUD endpoints, and the public redirect route."""
+
 import os
 from collections.abc import Iterator
 from contextlib import contextmanager
@@ -37,6 +39,15 @@ DatabaseSession = Annotated[Session, Depends(get_session)]
 
 
 class Link(SQLModel, table=True):
+    """A short link stored in the database.
+
+    Attributes:
+        id: Database-generated primary key.
+        original_url: Destination URL supplied when creating or editing the link.
+        short_name: Unique name used in the redirect path.
+        created_at: Timestamp assigned by the database on insertion.
+    """
+
     __tablename__ = "links"
     __table_args__ = (UniqueConstraint("short_name", name=SHORT_NAME_CONSTRAINT),)
 
@@ -52,12 +63,32 @@ class Link(SQLModel, table=True):
 
 
 class LinkPayload(BaseModel):
+    """Fields accepted when creating or replacing a short link.
+
+    Attributes:
+        original_url: Absolute HTTP or HTTPS destination URL.
+        short_name: Redirect name with 1 to 128 ASCII letters, digits, hyphens,
+            or underscores.
+    """
+
     original_url: str
     short_name: Annotated[str, StringConstraints(pattern=r"^[A-Za-z0-9_-]{1,128}$")]
 
     @field_validator("original_url")
     @classmethod
     def validate_original_url(cls, value: str) -> str:
+        """Validate the destination without rewriting it.
+
+        Args:
+            value: Destination URL submitted by the client.
+
+        Returns:
+            The original string, preserving its spelling for the redirect.
+
+        Raises:
+            ValueError: The URL is invalid, uses an unsupported scheme, or
+                contains literal spaces or nonprintable characters.
+        """
         if (
             not value.lower().startswith(("http://", "https://"))
             or not value.isprintable()
@@ -69,6 +100,15 @@ class LinkPayload(BaseModel):
 
 
 class LinkResponse(BaseModel):
+    """The public representation of a stored short link.
+
+    Attributes:
+        id: Identifier used by the CRUD endpoints.
+        original_url: Destination returned by the redirect.
+        short_name: Name used to look up the redirect.
+        short_url: Absolute URL clients can use to follow the redirect.
+    """
+
     id: int
     original_url: str
     short_name: str
@@ -76,6 +116,16 @@ class LinkResponse(BaseModel):
 
 
 def link_response(link: Link, request: Request) -> LinkResponse:
+    """Build the public representation and resolve its absolute short URL.
+
+    Args:
+        link: Stored link with a database-assigned ID.
+        request: Incoming request used as the fallback URL base.
+
+    Returns:
+        A link response using APP_BASE_URL, RENDER_EXTERNAL_URL, or the request
+        URL base, in that order.
+    """
     base_url = os.getenv("APP_BASE_URL") or os.getenv("RENDER_EXTERNAL_URL")
     if base_url:
         path = request.app.url_path_for("redirect_link", short_name=link.short_name)
@@ -92,6 +142,18 @@ def link_response(link: Link, request: Request) -> LinkResponse:
 
 @contextmanager
 def link_transaction(session: Session) -> Iterator[None]:
+    """Commit link changes and translate a duplicate name into an HTTP error.
+
+    Args:
+        session: Session used for the insert or update.
+
+    Yields:
+        Control to execute the write before committing the transaction.
+
+    Raises:
+        HTTPException: A link already uses the requested short name (409).
+        IntegrityError: A different database constraint was violated.
+    """
     try:
         yield
         session.commit()
@@ -108,6 +170,15 @@ def link_transaction(session: Session) -> Iterator[None]:
 
 @router.get("/api/links")
 def list_links(request: Request, session: DatabaseSession) -> list[LinkResponse]:
+    """List all stored short links in ascending ID order.
+
+    Args:
+        request: Incoming request used to build the short URLs.
+        session: Database session for the lookup.
+
+    Returns:
+        A list of links, or an empty list when the database has no links.
+    """
     links = session.exec(select(Link).order_by(Link.id)).all()
     return [link_response(link, request) for link in links]
 
@@ -116,6 +187,19 @@ def list_links(request: Request, session: DatabaseSession) -> list[LinkResponse]
 def create_link(
     data: LinkPayload, request: Request, session: DatabaseSession
 ) -> LinkResponse:
+    """Create a short link and return it with HTTP 201.
+
+    Args:
+        data: Validated destination URL and short name.
+        request: Incoming request used to build the short URL.
+        session: Database session for the insert.
+
+    Returns:
+        The created link, including its generated ID and public short URL.
+
+    Raises:
+        HTTPException: A link already uses the requested short name (409).
+    """
     with link_transaction(session):
         statement = insert(Link).values(**data.model_dump()).returning(Link)
         link = session.scalars(statement).one()
@@ -124,6 +208,19 @@ def create_link(
 
 @router.get("/api/links/{link_id}")
 def get_link(link_id: int, request: Request, session: DatabaseSession) -> LinkResponse:
+    """Fetch a stored short link by ID.
+
+    Args:
+        link_id: Database ID of the requested link.
+        request: Incoming request used to build the short URL.
+        session: Database session for the lookup.
+
+    Returns:
+        The requested link with its public short URL.
+
+    Raises:
+        HTTPException: No link has the requested ID (404).
+    """
     link = session.get(Link, link_id)
     if link is None:
         raise HTTPException(404, detail="Link not found")
@@ -134,6 +231,21 @@ def get_link(link_id: int, request: Request, session: DatabaseSession) -> LinkRe
 def update_link(
     link_id: int, data: LinkPayload, request: Request, session: DatabaseSession
 ) -> LinkResponse:
+    """Replace the destination and short name of an existing link.
+
+    Args:
+        link_id: Database ID of the link to update.
+        data: Validated replacement destination and short name.
+        request: Incoming request used to build the short URL.
+        session: Database session for the update.
+
+    Returns:
+        The updated link with the same ID and a refreshed short URL.
+
+    Raises:
+        HTTPException: No link has the requested ID (404), or another link
+            already uses the requested short name (409).
+    """
     with link_transaction(session):
         statement = (
             update(Link)
@@ -149,6 +261,18 @@ def update_link(
 
 @router.delete("/api/links/{link_id}", status_code=204)
 def delete_link(link_id: int, session: DatabaseSession) -> Response:
+    """Delete a short link by ID.
+
+    Args:
+        link_id: Database ID of the link to delete.
+        session: Database session for the deletion.
+
+    Returns:
+        An empty HTTP 204 response after the deletion is committed.
+
+    Raises:
+        HTTPException: No link has the requested ID (404).
+    """
     statement = delete(Link).where(Link.id == link_id).returning(Link.id)
     if session.scalars(statement).one_or_none() is None:
         raise HTTPException(404, detail="Link not found")
@@ -158,6 +282,18 @@ def delete_link(link_id: int, session: DatabaseSession) -> Response:
 
 @router.get("/r/{short_name}", status_code=302, response_class=RedirectResponse)
 def redirect_link(short_name: str, session: DatabaseSession) -> RedirectResponse:
+    """Redirect a short name to its stored destination.
+
+    Args:
+        short_name: Unique name from the redirect path.
+        session: Database session for the lookup.
+
+    Returns:
+        An HTTP 302 response with the destination in the Location header.
+
+    Raises:
+        HTTPException: No link has the requested short name (404).
+    """
     link = session.exec(select(Link).where(Link.short_name == short_name)).one_or_none()
     if link is None:
         raise HTTPException(404, detail="Link not found")

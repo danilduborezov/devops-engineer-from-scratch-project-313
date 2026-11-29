@@ -1,3 +1,5 @@
+"""Configure the database engine, initialize tables, and provide sessions."""
+
 import os
 from collections.abc import AsyncIterator, Iterator
 from contextlib import asynccontextmanager
@@ -9,6 +11,17 @@ from sqlmodel import Session, SQLModel, create_engine
 
 
 def database_url(value: str) -> URL:
+    """Parse a database URL and select Psycopg for PostgreSQL aliases.
+
+    Args:
+        value: Connection URL, such as the value of DATABASE_URL.
+
+    Returns:
+        A SQLAlchemy URL with the connection details and query options preserved.
+
+    Raises:
+        sqlalchemy.exc.ArgumentError: The connection URL cannot be parsed.
+    """
     url = make_url(value)
     if url.drivername in {"postgres", "postgresql"}:
         return url.set(drivername="postgresql+psycopg")
@@ -17,6 +30,17 @@ def database_url(value: str) -> URL:
 
 @asynccontextmanager
 async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+    """Initialize the database at startup and dispose of the engine at shutdown.
+
+    Args:
+        app: Application whose state holds the database engine.
+
+    Yields:
+        Control once the database connection and tables are ready.
+
+    Raises:
+        RuntimeError: DATABASE_URL is missing or empty.
+    """
     if not (value := os.getenv("DATABASE_URL")):
         raise RuntimeError("DATABASE_URL must be set")
 
@@ -35,5 +59,13 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
 
 
 def get_session(request: Request) -> Iterator[Session]:
+    """Provide a database session for one request.
+
+    Args:
+        request: Incoming request to an application with an initialized engine.
+
+    Yields:
+        A session that closes when request processing finishes.
+    """
     with Session(request.app.state.engine) as session:
         yield session
