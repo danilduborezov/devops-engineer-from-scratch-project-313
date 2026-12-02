@@ -82,15 +82,19 @@ console.log(await response.json(), response.headers.get("Content-Range"));
 
 Для POST и PUT передайте `original_url` и `short_name`. Имя должно быть уникальным и может содержать латинские буквы, цифры, дефисы и подчёркивания. При совпадении имени API возвращает `409`, при отсутствии записи — `404`, при ошибке валидации — `422`. В ответах с ошибками подробности находятся в поле `detail`.
 
-Базовый адрес для `short_url` можно указать в `APP_BASE_URL`. Render по умолчанию предоставляет `RENDER_EXTERNAL_URL`, а при локальном запуске используется адрес запроса.
+Базовый адрес для `short_url` задаёт `BASE_URL`. Если он не задан, приложение проверяет `APP_BASE_URL`, затем `RENDER_EXTERNAL_URL` и в конце использует адрес запроса.
+
+## Запуск приложения со встроенным UI
+
+С настроенным `DATABASE_URL` выполните `make build` и `make run`. Сборка устанавливает зависимости Python и npm и копирует собранный фронтенд в `public/`. Откройте `http://localhost:8080/` и проверьте создание, просмотр, редактирование и удаление ссылки. Из браузера запросы к `/api/links` идут по тому же адресу, что и страница. Запрос к `/ping` возвращает `pong`, а короткая ссылка перенаправляет на исходный URL.
 
 ## Деплой на Render
 
-[Приложение на Render — GET /ping](https://devops-engineer-from-scratch-project-313-yamw.onrender.com/ping)
+[Приложение на Render](https://devops-engineer-from-scratch-project-313-yamw.onrender.com/)
 
-Подключите репозиторий в Render через **New → Blueprint**. Файл [`render.yaml`](render.yaml) задаёт Web Service с runtime Python, тарифом Free и проверкой состояния через `/ping`. Команда сборки — `uv sync --frozen`, команда запуска — `make run`. Версию Python задаёт переменная `PYTHON_VERSION` в `render.yaml`, порт передаёт Render. [Документация Render](https://render.com/docs/infrastructure-as-code)
+Подключите репозиторий в Render через **New → Blueprint**. Файл [`render.yaml`](render.yaml) задаёт Web Service с runtime Python, тарифом Free и проверкой состояния через `/ping`. Команда сборки — `make build`, команда запуска — `make run`. Версию Python задаёт `PYTHON_VERSION`, порт передаёт Render. Blueprint заполняет `BASE_URL` публичным HTTPS-адресом сервиса из `RENDER_EXTERNAL_URL`. [Документация Render](https://render.com/docs/infrastructure-as-code)
 
-При синхронизации Blueprint создаёт PostgreSQL на тарифе Free и передаёт её внутренний адрес сервису через `DATABASE_URL`. Укажите в Render `SENTRY_DSN` из проекта Sentry или Bugsink. После деплоя проверьте `/ping` по HTTPS. [Документация Render Postgres](https://render.com/docs/postgresql-creating-connecting)
+При синхронизации Blueprint привязывает PostgreSQL на тарифе Free и передаёт её внутренний адрес сервису через `DATABASE_URL`. Укажите в Render `SENTRY_DSN` из проекта Sentry или Bugsink. После деплоя откройте UI по публичному адресу и повторите проверку ссылок. В ответах API `short_url` должен начинаться с публичного HTTPS-адреса приложения. [Документация Render Postgres](https://render.com/docs/postgresql-creating-connecting)
 
 ```bash
 APP_URL='https://devops-engineer-from-scratch-project-313-yamw.onrender.com'

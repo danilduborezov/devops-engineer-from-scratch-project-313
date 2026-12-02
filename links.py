@@ -129,10 +129,14 @@ def link_response(link: Link, request: Request) -> LinkResponse:
         request: Incoming request used as the fallback URL base.
 
     Returns:
-        A link response using APP_BASE_URL, RENDER_EXTERNAL_URL, or the request
-        URL base, in that order.
+        A link response using BASE_URL, APP_BASE_URL, RENDER_EXTERNAL_URL,
+        or the request URL base, in that order.
     """
-    base_url = os.getenv("APP_BASE_URL") or os.getenv("RENDER_EXTERNAL_URL")
+    base_url = (
+        os.getenv("BASE_URL")
+        or os.getenv("APP_BASE_URL")
+        or os.getenv("RENDER_EXTERNAL_URL")
+    )
     if base_url:
         path = request.app.url_path_for("redirect_link", short_name=link.short_name)
         short_url = f"{base_url.rstrip('/')}{path}"

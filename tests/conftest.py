@@ -16,6 +16,7 @@ from main import app
 def configured_database(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> Iterator[None]:
+    monkeypatch.delenv("BASE_URL", raising=False)
     monkeypatch.delenv("APP_BASE_URL", raising=False)
     monkeypatch.delenv("RENDER_EXTERNAL_URL", raising=False)
     if not (test_url := os.getenv("TEST_DATABASE_URL")):

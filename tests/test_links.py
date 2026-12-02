@@ -193,6 +193,9 @@ def test_short_url_uses_public_base_url(
     monkeypatch.setenv("APP_BASE_URL", "https://short.example/")
     assert client.get("/api/links").json()[0]["short_url"] == "https://short.example/r/exmpl"
 
+    monkeypatch.setenv("BASE_URL", "https://public.example/")
+    assert client.get("/api/links").json()[0]["short_url"] == "https://public.example/r/exmpl"
+
 
 def test_startup_creates_table_and_preserves_data(configured_database: None) -> None:
     with TestClient(app) as client:

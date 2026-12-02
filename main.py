@@ -1,6 +1,7 @@
 """Configure the FastAPI application and its operational endpoints."""
 
 import os
+from pathlib import Path
 from secrets import compare_digest
 from typing import Annotated
 
@@ -54,3 +55,8 @@ def sentry_debug(authorization: Annotated[str, Header()] = "") -> None:
         raise HTTPException(status_code=404)
 
     raise RuntimeError("Sentry deployment check")
+
+
+public_dir = Path(__file__).resolve().parent / "public"
+if public_dir.is_dir():
+    app.frontend("/", directory=public_dir, fallback=None)
