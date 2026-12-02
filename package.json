@@ -1,0 +1,6 @@
+{
+  "dependencies": {
+    "@hexlet/project-devops-deploy-crud-frontend": "^1.0.4",
+    "concurrently": "^9.2.5"
+  }
+}

@@ -7,6 +7,7 @@ from typing import Annotated
 import sentry_sdk
 from dotenv import load_dotenv
 from fastapi import FastAPI, Header, HTTPException
+from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import PlainTextResponse
 
 from database import lifespan
@@ -18,6 +19,13 @@ if dsn := os.getenv("SENTRY_DSN"):
     sentry_sdk.init(dsn=dsn, data_collection={"stack_frame_variables": False})
 
 app = FastAPI(lifespan=lifespan)
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["http://localhost:5173"],
+    allow_methods=["GET", "POST", "PUT", "DELETE"],
+    allow_headers=["Content-Type"],
+    expose_headers=["Content-Range"],
+)
 app.include_router(router)
 
 

@@ -67,6 +67,33 @@ def test_list_links_with_range_on_empty_collection(client: TestClient) -> None:
     assert response.headers["Content-Range"] == "links */0"
 
 
+def test_browser_cors_for_local_ui(client: TestClient) -> None:
+    origin = "http://localhost:5173"
+    headers = {"Origin": origin}
+    preflight = client.options(
+        "/api/links",
+        headers={
+            **headers,
+            "Access-Control-Request-Method": "POST",
+            "Access-Control-Request-Headers": "content-type",
+        },
+    )
+    assert preflight.status_code == 200
+    assert preflight.headers["Access-Control-Allow-Origin"] == origin
+    assert "POST" in preflight.headers["Access-Control-Allow-Methods"].split(", ")
+    assert "content-type" in preflight.headers["Access-Control-Allow-Headers"].lower()
+
+    created = client.post("/api/links", headers=headers, json=LINK)
+    assert created.status_code == 201
+    assert created.headers["Access-Control-Allow-Origin"] == origin
+
+    response = client.get("/api/links", headers=headers)
+    assert response.json() == [created.json()]
+    assert response.headers["Access-Control-Allow-Origin"] == origin
+    assert response.headers["Access-Control-Expose-Headers"] == "Content-Range"
+    assert response.headers["Content-Range"] == "links 0-1/1"
+
+
 @pytest.mark.parametrize(
     "bounds",
     ["", "0,10", "[0]", "[0,10,20]", "[-1,10]", "[10,5]", "[0,2.5]", "[false,10]"],

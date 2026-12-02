@@ -40,6 +40,31 @@ curl http://localhost:8080/ping
 
 Ответ — `pong`.
 
+## Локальный интерфейс
+
+Установите Node.js 20.19+ в ветке 20 или Node.js 22.12 и новее. В терминале,
+где вы запускаете `make dev`, команды `node --version` и `npm --version`
+должны вывести версии. Если Node.js уже установлен, добавьте каталог с
+`node` и `npm` в `PATH` этого терминала. С тем же `DATABASE_URL` установите
+зависимости и запустите оба процесса.
+
+```bash
+npm ci
+make dev
+```
+
+Откройте http://localhost:5173/. В панели Network запросы интерфейса к
+`/api/links` идут на порт `5173`. Vite передаёт их на
+`API_URL`, по умолчанию `http://localhost:8080`.
+
+Для отдельной проверки CORS выполните в консоли этой страницы прямой запрос
+на порт `8080`. Браузер должен вывести список ссылок и заголовок пагинации.
+
+```javascript
+const response = await fetch("http://localhost:8080/api/links");
+console.log(await response.json(), response.headers.get("Content-Range"));
+```
+
 ## API коротких ссылок
 
 После запуска документация доступна по адресу `http://localhost:8080/docs`.
