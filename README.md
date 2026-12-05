@@ -15,6 +15,9 @@
 - PostgreSQL и SQLModel
 - Sentry SDK
 
+Код, тесты и конфигурация Python находятся в `backend/`. Модели ссылок
+описаны в `backend/models.py`, маршруты API — в `backend/links.py`.
+
 ## Установка
 
 Для запуска нужны `uv` и `make`. Клонируйте репозиторий и перейдите в его каталог.
@@ -82,7 +85,7 @@ console.log(await response.json(), response.headers.get("Content-Range"));
 
 Для POST и PUT передайте `original_url` и `short_name`. Имя должно быть уникальным и может содержать латинские буквы, цифры, дефисы и подчёркивания. При совпадении имени API возвращает `409`, при отсутствии записи — `404`, при ошибке валидации — `422`. В ответах с ошибками подробности находятся в поле `detail`.
 
-Базовый адрес для `short_url` задаёт `BASE_URL`. Если он не задан, приложение проверяет `APP_BASE_URL`, затем `RENDER_EXTERNAL_URL` и в конце использует адрес запроса.
+Базовый адрес для `short_url` задаёт `BASE_URL`. Если переменная не задана, приложение использует адрес запроса.
 
 ## Запуск приложения со встроенным UI
 
@@ -92,7 +95,7 @@ console.log(await response.json(), response.headers.get("Content-Range"));
 
 [Приложение на Render](https://devops-engineer-from-scratch-project-313-yamw.onrender.com/)
 
-Подключите репозиторий в Render через **New → Blueprint**. Файл [`render.yaml`](render.yaml) задаёт Web Service с runtime Python, тарифом Free и проверкой состояния через `/ping`. Команда сборки — `make build`, команда запуска — `make run`. Версию Python задаёт `PYTHON_VERSION`, порт передаёт Render. Blueprint заполняет `BASE_URL` публичным HTTPS-адресом сервиса из `RENDER_EXTERNAL_URL`. [Документация Render](https://render.com/docs/infrastructure-as-code)
+Подключите репозиторий в Render через **New → Blueprint**. Файл [`render.yaml`](render.yaml) задаёт Web Service с runtime Python, тарифом Free и проверкой состояния через `/ping`. Команда сборки устанавливает `uv` и выполняет `make build`. Команда запуска — `make run`. Версию Python задаёт `PYTHON_VERSION`, порт передаёт Render. Blueprint заполняет `BASE_URL` публичным HTTPS-адресом сервиса из `RENDER_EXTERNAL_URL`. [Документация Render](https://render.com/docs/infrastructure-as-code)
 
 При синхронизации Blueprint привязывает PostgreSQL на тарифе Free и передаёт её внутренний адрес сервису через `DATABASE_URL`. Укажите в Render `SENTRY_DSN` из проекта Sentry или Bugsink. После деплоя откройте UI по публичному адресу и повторите проверку ссылок. В ответах API `short_url` должен начинаться с публичного HTTPS-адреса приложения. [Документация Render Postgres](https://render.com/docs/postgresql-creating-connecting)
 
@@ -122,10 +125,16 @@ Bugsink получил два события с `/sentry-debug` на Render и �
 
 ## Проверки
 
-- `make test` запускает тесты pytest.
-- `make lint` проверяет код с помощью Ruff по правилам из `pyproject.toml`.
+- `make test` запускает тесты pytest на PostgreSQL.
+- `make lint` проверяет код с помощью Ruff по правилам из `backend/pyproject.toml`.
 
-По умолчанию тесты используют временные базы SQLite. Для проверки на PostgreSQL укажите строку подключения к тестовой базе через `TEST_DATABASE_URL`. Тесты создают и удаляют собственные схемы. GitHub Actions запускает тесты на отдельном PostgreSQL и выполняет Ruff при отправке изменений в `main` и в pull request.
+Для локального запуска создайте отдельную базу PostgreSQL и передайте её адрес через `TEST_DATABASE_URL`. Пользователю базы нужно право создавать схемы. Тесты создают и удаляют собственную схему для каждого теста.
+
+```bash
+TEST_DATABASE_URL='postgres://postgres:password@localhost:5432/links_test' make test
+```
+
+GitHub Actions запускает тесты на PostgreSQL 18 и выполняет Ruff при отправке изменений в `main` и в pull request.
 
 ---
 

@@ -4,7 +4,7 @@ services:
     runtime: python
     plan: free
     branch: main
-    buildCommand: make build
+    buildCommand: python -m pip install uv==0.12.7 && make build
     startCommand: make run
     healthCheckPath: /ping
     envVars:

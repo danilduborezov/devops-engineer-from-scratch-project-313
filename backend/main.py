@@ -11,8 +11,8 @@ from fastapi import FastAPI, Header, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import PlainTextResponse
 
-from database import lifespan
-from links import router
+from .database import lifespan
+from .links import router
 
 load_dotenv()
 
@@ -57,6 +57,6 @@ def sentry_debug(authorization: Annotated[str, Header()] = "") -> None:
     raise RuntimeError("Sentry deployment check")
 
 
-public_dir = Path(__file__).resolve().parent / "public"
+public_dir = Path(__file__).resolve().parents[1] / "public"
 if public_dir.is_dir():
     app.frontend("/", directory=public_dir, fallback=None)

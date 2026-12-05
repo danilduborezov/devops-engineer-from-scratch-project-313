@@ -2,8 +2,8 @@ import pytest
 from fastapi.testclient import TestClient
 from sqlmodel import Session
 
-from links import Link
-from main import app
+from backend.main import app
+from backend.models import Link
 
 LINK = {"original_url": "https://example.com/long-url", "short_name": "exmpl"}
 ANOTHER_LINK = {"original_url": "https://example.org", "short_name": "another"}
@@ -187,13 +187,8 @@ def test_conflicting_short_name(client: TestClient) -> None:
 def test_short_url_uses_public_base_url(
     client: TestClient, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setenv("RENDER_EXTERNAL_URL", "https://example.onrender.com")
-    assert create_link(client)["short_url"] == "https://example.onrender.com/r/exmpl"
-
-    monkeypatch.setenv("APP_BASE_URL", "https://short.example/")
-    assert client.get("/api/links").json()[0]["short_url"] == "https://short.example/r/exmpl"
-
     monkeypatch.setenv("BASE_URL", "https://public.example/")
+    assert create_link(client)["short_url"] == "https://public.example/r/exmpl"
     assert client.get("/api/links").json()[0]["short_url"] == "https://public.example/r/exmpl"
 
 

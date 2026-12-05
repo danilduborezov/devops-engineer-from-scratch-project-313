@@ -11,7 +11,7 @@ from sqlmodel import Session, SQLModel, create_engine
 
 
 def database_url(value: str) -> URL:
-    """Parse a database URL and select Psycopg for PostgreSQL aliases.
+    """Parse a PostgreSQL URL and select Psycopg for PostgreSQL aliases.
 
     Args:
         value: Connection URL, such as the value of DATABASE_URL.
@@ -21,10 +21,13 @@ def database_url(value: str) -> URL:
 
     Raises:
         sqlalchemy.exc.ArgumentError: The connection URL cannot be parsed.
+        ValueError: The connection URL does not use PostgreSQL with Psycopg.
     """
     url = make_url(value)
     if url.drivername in {"postgres", "postgresql"}:
         return url.set(drivername="postgresql+psycopg")
+    if url.drivername != "postgresql+psycopg":
+        raise ValueError("Expected a PostgreSQL URL using Psycopg")
     return url
 
 
@@ -47,10 +50,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     engine = create_engine(database_url(value), pool_pre_ping=True)
     try:
         with engine.begin() as connection:
-            if connection.dialect.name == "postgresql":
-                connection.execute(
-                    text("SELECT pg_advisory_xact_lock(hashtext('links'))")
-                )
+            connection.execute(text("SELECT pg_advisory_xact_lock(hashtext('links'))"))
             SQLModel.metadata.create_all(connection)
         app.state.engine = engine
         yield

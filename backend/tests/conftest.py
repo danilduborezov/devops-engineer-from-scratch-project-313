@@ -1,6 +1,5 @@
 import os
 from collections.abc import Iterator
-from pathlib import Path
 from uuid import uuid4
 
 import pytest
@@ -8,21 +7,15 @@ from fastapi.testclient import TestClient
 from sqlalchemy.schema import CreateSchema, DropSchema
 from sqlmodel import create_engine
 
-from database import database_url
-from main import app
+from backend.database import database_url
+from backend.main import app
 
 
 @pytest.fixture
-def configured_database(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
-) -> Iterator[None]:
+def configured_database(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
     monkeypatch.delenv("BASE_URL", raising=False)
-    monkeypatch.delenv("APP_BASE_URL", raising=False)
-    monkeypatch.delenv("RENDER_EXTERNAL_URL", raising=False)
     if not (test_url := os.getenv("TEST_DATABASE_URL")):
-        monkeypatch.setenv("DATABASE_URL", f"sqlite:///{tmp_path / 'test.db'}")
-        yield
-        return
+        pytest.fail("Set TEST_DATABASE_URL to a PostgreSQL database", pytrace=False)
 
     url = database_url(test_url)
     schema = f"test_{uuid4().hex}"
